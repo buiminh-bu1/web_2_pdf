@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Web to PDF Converter</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Web to PDF Converter</h1>
+            <p>Enter URLs below (one per line) to convert them to PDF.</p>
+        </header>
+
+        <main>
+            <textarea id="urlInput" placeholder="https://example.com&#10;https://google.com" rows="10"></textarea>
+            
+            <div class="actions">
+                <div class="options">
+                    <input type="checkbox" id="mergePdf">
+                    <label for="mergePdf">Combine all into one PDF</label>
+                </div>
+                <button id="convertBtn" onclick="convertUrls()">Convert to PDF</button>
+            </div>
+
+            <div id="status" class="status"></div>
+        </main>
+
+        <footer>
+            <p>Powered by Puppeteer</p>
+        </footer>
+    </div>
+
+    <script>
+        async function convertUrls() {
+            const input = document.getElementById('urlInput').value;
+            const statusDiv = document.getElementById('status');
+            const btn = document.getElementById('convertBtn');
+
+            if (!input.trim()) {
+                statusDiv.textContent = 'Please enter at least one URL.';
+                statusDiv.className = 'status error';
+                return;
+            }
+
+            const urls = input.split('\n').map(u => u.trim()).filter(u => u);
+            const merge = document.getElementById('mergePdf').checked;
+            
+            if (urls.length === 0) {
+                statusDiv.textContent = 'Please enter valid URLs.';
+                statusDiv.className = 'status error';
+                return;
+            }
+
+            // Reset UI
+            statusDiv.textContent = 'Converting... This may take a while depending on the number of pages.';
+            statusDiv.className = 'status loading';
+            btn.disabled = true;
+
+            try {
+                const response = await fetch('/convert', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ urls, merge })
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.error || 'Conversion failed');
+                }
+
+                // Handle file download
+                const blob = await response.blob();
+                const downloadUrl = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = downloadUrl;
+                
+                // Try to get filename from header
+                const contentDisposition = response.headers.get('Content-Disposition');
+                let filename = 'download.pdf';
+                if (contentDisposition) {
+                    const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
+                    if (filenameMatch && filenameMatch.length === 2)
+                        filename = filenameMatch[1];
+                }
+                // If zip
+                if (urls.length > 1 && !filename.endsWith('.zip')) {
+                     // Fallback if header parsing fails or server didn't set it right for zip
+                     // But server sets it.
+                }
+
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                window.URL.revokeObjectURL(downloadUrl);
+
+                statusDiv.textContent = 'Conversion successful! Download started.';
+                statusDiv.className = 'status success';
+
+            } catch (error) {
+                console.error(error);
+                statusDiv.textContent = 'Error: ' + error.message;
+                statusDiv.className = 'status error';
+            } finally {
+                btn.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>
